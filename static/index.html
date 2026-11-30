@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#112a26">
+  <title>Smart Attendance</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell bar">
+      <div class="brand"><span class="mark" aria-hidden="true">SA</span> Smart Attendance</div>
+      <span class="zone">WIB · UTC+7</span>
+    </div>
+  </header>
+  <main class="shell">
+    <nav aria-label="Navigasi dashboard">
+      <button type="button" data-view="attendance" aria-current="page">Absensi</button>
+      <button type="button" data-view="cards">Kartu RFID</button>
+    </nav>
+    <section id="attendance" aria-labelledby="attendance-title">
+      <div class="heading">
+        <div><h1 id="attendance-title">Ringkasan absensi</h1><p id="day-label"></p></div>
+        <button id="today" type="button" class="secondary">Hari ini</button>
+      </div>
+      <div class="stats">
+        <article class="primary-stat"><span>Orang hadir</span><strong id="hadir">—</strong></article>
+        <article><span>Tap masuk</span><strong id="masuk">—</strong></article>
+        <article><span>Tap keluar</span><strong id="keluar">—</strong></article>
+      </div>
+      <article class="panel">
+        <div class="heading">
+          <h2>Riwayat tap</h2>
+          <a id="export" class="secondary">Ekspor CSV</a>
+        </div>
+        <form id="filters" class="filters">
+          <label>Tanggal<input type="date" id="date" required></label>
+          <label>Cari peserta<input type="search" id="search" maxlength="100" placeholder="Nama atau NIM"></label>
+          <button type="submit" class="action">Tampilkan</button>
+        </form>
+        <p id="log-message" class="message" role="status"></p>
+        <div class="table-scroll">
+          <table id="log-table" hidden>
+            <thead><tr><th scope="col">Peserta</th><th scope="col">Waktu (WIB)</th><th scope="col">Status</th></tr></thead>
+            <tbody id="log-rows"></tbody>
+          </table>
+        </div>
+        <div id="pagination" class="pagination" hidden>
+          <button id="previous" class="secondary" type="button">Sebelumnya</button>
+          <span id="page-label"></span>
+          <button id="next" class="secondary" type="button">Berikutnya</button>
+        </div>
+      </article>
+    </section>
+    <section id="cards" aria-labelledby="cards-title" hidden>
+      <div class="heading"><div><h1 id="cards-title">Kartu RFID</h1><p>Daftarkan kartu untuk mencatat absensi peserta.</p></div></div>
+      <div class="card-layout">
+        <article class="panel">
+          <h2>Daftarkan kartu</h2>
+          <form id="register">
+            <label>Nama lengkap<input name="nama" required maxlength="100" placeholder="Nama peserta"></label>
+            <label>NIM<input name="nim" required maxlength="20" placeholder="Nomor induk mahasiswa"></label>
+            <label>UID kartu<input name="rfid_uid" required maxlength="32" pattern="([0-9A-Fa-f]{2}){1,16}" autocapitalize="characters" spellcheck="false" placeholder="Contoh 0463487A2D1790"></label>
+            <button class="action" type="submit">Simpan kartu</button>
+            <p id="register-message" class="message" role="status"></p>
+          </form>
+        </article>
+        <article class="panel">
+          <h2>Kartu terdaftar</h2>
+          <p id="users-message" class="message" role="status"></p>
+          <div class="table-scroll">
+            <table id="user-table" hidden>
+              <thead><tr><th scope="col">Peserta</th><th scope="col">UID kartu</th></tr></thead>
+              <tbody id="user-rows"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
