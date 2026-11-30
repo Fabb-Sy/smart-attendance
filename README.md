@@ -37,3 +37,16 @@ UID yang valid tetapi belum terdaftar menghasilkan HTTP 404 dengan `{"ok":false,
 ## Penyimpanan
 
 Data tersimpan di `data/attendance.sqlite3` dan diabaikan oleh Git. Hentikan server sebelum menyalin berkas database untuk cadangan. Gunakan `ATTENDANCE_DB` jika ingin menentukan lokasi database lain atau `PORT` untuk mengganti port.
+
+## Impor peserta dari CSV
+
+Siapkan berkas CSV UTF-8 dengan kolom `nim,nama`. Contoh format dengan data fiktif:
+
+```csv
+nim,nama
+00001,Peserta Contoh
+```
+
+Jalankan `python3 app.py --import-students data/mahasiswa.csv`. NIM yang sudah ada dilewati agar data peserta dan kartu yang sudah terpasang tetap utuh. Simpan CSV berisi data mahasiswa di folder `data/`, yang diabaikan oleh Git.
+
+Di tab **Kartu RFID**, tekan **Pasang kartu** pada peserta yang sesuai dan masukkan UID yang terbaca di ESP32. Satu UID hanya dapat dipasangkan ke satu peserta. Gunakan kartu yang terbaca konsisten oleh reader, seperti kartu/tags MIFARE yang kompatibel.

@@ -1,3 +1,4 @@
+import argparse
 import base64
 import csv
 import hmac
@@ -30,26 +31,62 @@ def connect():
     return db
 
 
+USERS_SCHEMA = """(
+    id INTEGER PRIMARY KEY,
+    rfid_uid TEXT UNIQUE,
+    nim TEXT NOT NULL UNIQUE,
+    nama TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)"""
+
+
 def initialize():
     DB.parent.mkdir(parents=True, exist_ok=True)
     with closing(connect()) as db:
         db.execute("PRAGMA journal_mode = WAL")
-        db.executescript("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY,
-                rfid_uid TEXT NOT NULL UNIQUE,
-                nim TEXT NOT NULL UNIQUE,
-                nama TEXT NOT NULL,
-                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-            );
+        db.execute("PRAGMA foreign_keys = OFF")
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS users " + USERS_SCHEMA)
+            columns = db.execute("PRAGMA table_info(users)").fetchall()
+            if any(col["name"] == "rfid_uid" and col["notnull"] for col in columns):
+                db.execute("CREATE TABLE users_new " + USERS_SCHEMA)
+                db.execute("""
+                    INSERT INTO users_new(id, rfid_uid, nim, nama, created_at)
+                    SELECT id, rfid_uid, nim, nama, created_at FROM users
+                """)
+                db.execute("DROP TABLE users")
+                db.execute("ALTER TABLE users_new RENAME TO users")
+                if db.execute("PRAGMA foreign_key_check").fetchone():
+                    raise sqlite3.IntegrityError("Relasi database tidak valid")
+            db.execute("""
             CREATE TABLE IF NOT EXISTS attendance_logs (
                 id INTEGER PRIMARY KEY,
                 user_id INTEGER NOT NULL REFERENCES users(id),
                 status TEXT NOT NULL DEFAULT 'MASUK' CHECK(status IN ('MASUK', 'KELUAR')),
                 scanned_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_logs_time ON attendance_logs(scanned_at, id);
-        """)
+            )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS idx_logs_time ON attendance_logs(scanned_at, id)")
+
+
+def import_students(path):
+    with path.open(encoding="utf-8-sig", newline="") as source, closing(connect()) as db, db:
+        reader = csv.DictReader(source, strict=True)
+        if reader.fieldnames is None or sorted(reader.fieldnames) != ["nama", "nim"]:
+            raise ValueError("Header CSV harus berisi nim dan nama")
+        added = skipped = 0
+        for row in reader:
+            nim, nama = (row[key].strip() if row[key] else "" for key in ("nim", "nama"))
+            if None in row or not re.fullmatch(r"[0-9]{1,20}", nim) or not 1 <= len(nama) <= 100:
+                raise ValueError(f"Data tidak valid di baris {reader.line_num}")
+            result = db.execute(
+                "INSERT INTO users(nim, nama) VALUES (?, ?) ON CONFLICT(nim) DO NOTHING",
+                (nim, nama),
+            )
+            added += result.rowcount
+            skipped += 1 - result.rowcount
+    return added, skipped
 
 
 def valid_uid(uid):
@@ -112,7 +149,8 @@ class Handler(BaseHTTPRequestHandler):
         self.error("Halaman tidak ditemukan", 404)
 
     def do_POST(self):
-        if urlsplit(self.path).path != "/api/users":
+        path = urlsplit(self.path).path
+        if path not in ("/api/users", "/api/users/card"):
             return self.error("Halaman tidak ditemukan", 404)
         if not self.authorize():
             return
@@ -123,18 +161,39 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 4096:
                 return self.error("Ukuran data tidak valid")
             data = json.loads(self.rfile.read(size))
-            nama, nim, uid = (data[key].strip() for key in ("nama", "nim", "rfid_uid"))
-            uid = uid.upper()
+            nim = data["nim"].strip()
+            uid = data["rfid_uid"].strip().upper()
+            nama = data["nama"].strip() if path == "/api/users" else ""
         except (ValueError, TypeError, KeyError, AttributeError):
             return self.error("Data pengguna tidak valid")
-        if not 1 <= len(nama) <= 100 or not 1 <= len(nim) <= 20 or not valid_uid(uid):
-            return self.error("Isi nama, NIM, dan UID heksadesimal yang valid")
+        if not 1 <= len(nim) <= 20 or not valid_uid(uid):
+            return self.error("Isi NIM dan UID heksadesimal yang valid")
+        if path == "/api/users/card":
+            return self.pair_card(nim, uid)
+        if not 1 <= len(nama) <= 100:
+            return self.error("Isi nama yang valid")
         try:
             with closing(connect()) as db, db:
                 db.execute("INSERT INTO users(nama, nim, rfid_uid) VALUES (?, ?, ?)", (nama, nim, uid))
         except sqlite3.IntegrityError:
             return self.error("NIM atau UID sudah terdaftar", 409)
         self.json({"ok": True}, 201)
+
+    def pair_card(self, nim, uid):
+        try:
+            with closing(connect()) as db, db:
+                updated = db.execute(
+                    "UPDATE users SET rfid_uid = ? WHERE nim = ? AND rfid_uid IS NULL",
+                    (uid, nim),
+                ).rowcount
+                user = db.execute("SELECT rfid_uid FROM users WHERE nim = ?", (nim,)).fetchone()
+        except sqlite3.IntegrityError:
+            return self.error("UID sudah terdaftar", 409)
+        if user is None:
+            return self.error("NIM tidak ditemukan", 404)
+        if not updated and user["rfid_uid"] != uid:
+            return self.error("Peserta sudah memiliki kartu", 409)
+        self.json({"ok": True})
 
     def scan(self, params):
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
@@ -201,6 +260,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Smart Attendance")
+    parser.add_argument("--import-students", type=Path, metavar="CSV")
+    args = parser.parse_args()
+    if args.import_students:
+        initialize()
+        try:
+            added, skipped = import_students(args.import_students)
+        except (OSError, ValueError, csv.Error) as error:
+            parser.exit(1, f"Gagal impor: {error}\n")
+        print(f"{added} peserta ditambahkan, {skipped} NIM sudah ada.")
+        raise SystemExit(0)
     if HOST != "127.0.0.1" and not (PASSWORD and SCAN_KEY):
         raise SystemExit("Set ADMIN_PASSWORD dan SCAN_KEY untuk akses jaringan.")
     initialize()

@@ -58,17 +58,18 @@
       <div class="heading"><div><h1 id="cards-title">Kartu RFID</h1><p>Daftarkan kartu untuk mencatat absensi peserta.</p></div></div>
       <div class="card-layout">
         <article class="panel">
-          <h2>Daftarkan kartu</h2>
+          <h2 id="register-title">Daftarkan kartu</h2>
           <form id="register">
             <label>Nama lengkap<input name="nama" required maxlength="100" placeholder="Nama peserta"></label>
             <label>NIM<input name="nim" required maxlength="20" placeholder="Nomor induk mahasiswa"></label>
             <label>UID kartu<input name="rfid_uid" required maxlength="32" pattern="([0-9A-Fa-f]{2}){1,16}" autocapitalize="characters" spellcheck="false" placeholder="Contoh 0463487A2D1790"></label>
             <button class="action" type="submit">Simpan kartu</button>
+            <button id="cancel-pair" class="secondary" type="button" hidden>Batal</button>
             <p id="register-message" class="message" role="status"></p>
           </form>
         </article>
         <article class="panel">
-          <h2>Kartu terdaftar</h2>
+          <h2>Peserta dan kartu</h2>
           <p id="users-message" class="message" role="status"></p>
           <div class="table-scroll">
             <table id="user-table" hidden>
